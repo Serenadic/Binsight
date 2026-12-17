@@ -43,6 +43,12 @@ describe('policy rule engine', () => {
     expect(
       toMaterial([{ className: 'glass bottle or glass jar', probability: 0.81 }])
     ).toEqual({ material: 'glass', confidence: 0.81 });
+    expect(
+      toMaterial([
+        { className: 'a battery or electronic device', probability: 0.42 },
+        { className: 'paper, newspaper, or envelope', probability: 0.34 },
+      ])
+    ).toEqual({ material: 'unknown', confidence: 0.42 });
   });
 
   it('raises safety alerts only above the normal-object baseline', () => {
