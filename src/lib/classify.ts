@@ -2,6 +2,8 @@ import { env, pipeline, type ZeroShotImageClassificationPipeline } from '@huggin
 
 env.allowLocalModels = false;
 
+export const LOCAL_MODEL_ID = 'Xenova/clip-vit-base-patch32';
+
 export const WASTE_PROMPTS = [
   'a plastic bottle or plastic container',
   'a glass bottle or glass jar',
@@ -26,7 +28,7 @@ export async function loadModel(): Promise<ZeroShotImageClassificationPipeline> 
   if (!classifierPromise) {
     classifierPromise = pipeline(
       'zero-shot-image-classification',
-      'Xenova/clip-vit-base-patch32',
+      LOCAL_MODEL_ID,
       { dtype: 'q8' }
     );
   }
