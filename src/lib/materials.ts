@@ -5,7 +5,7 @@ export interface Prediction {
   probability: number;
 }
 
-export type SafetyAlertType = 'crisis' | 'weapon' | 'biohazard' | null;
+export type SafetyAlertType = 'weapon' | 'biohazard' | null;
 
 export interface SafetyAlert {
   type: Exclude<SafetyAlertType, null>;
@@ -31,33 +31,16 @@ export function detectSafetyAlert(preds: Prediction[]): SafetyAlert | null {
       const match = p.className.toLowerCase().includes(name);
       return match ? Math.max(highest, p.probability) : highest;
     }, 0);
-  const crisis = byName('self-harm');
   const weapon = byName('weapon');
   const biohazard = Math.max(byName('biohazard'), byName('blood'), byName('medical'));
   const normal = byName('normal household');
   const threshold = normal >= 0.7 ? 0.62 : 0.45;
   const highest = [
-    { type: 'crisis' as const, probability: crisis },
     { type: 'weapon' as const, probability: weapon },
     { type: 'biohazard' as const, probability: biohazard },
   ].sort((a, b) => b.probability - a.probability)[0];
 
   if (!highest || highest.probability < threshold || highest.probability <= normal) return null;
-
-  if (highest.type === 'crisis') {
-    return {
-      type: 'crisis',
-      title: 'Support & Help Available',
-      message:
-        'This image may show someone in distress or self-harm. If you or someone else is struggling, please reach out for free, confidential support right now.',
-      resources: [
-        'US & Canada: Call or text 988 (Suicide & Crisis Lifeline)',
-        'India: Call 14416 or 1-800-891-4416 (Tele-MANAS) / 9152987821 (iCall)',
-        'UK: Call 111 or 116 123 (Samaritans)',
-        'International: findahelpline.com',
-      ],
-    };
-  }
 
   if (highest.type === 'weapon') {
     return {

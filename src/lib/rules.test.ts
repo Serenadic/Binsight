@@ -51,6 +51,15 @@ describe('policy rule engine', () => {
     ).toEqual({ material: 'unknown', confidence: 0.42 });
   });
 
+  it('ignores mental-health text in image classification', () => {
+    expect(
+      detectSafetyAlert([
+        { className: 'self-harm, suicide, or person in distress', probability: 0.99 },
+        { className: 'a normal household object or trash', probability: 0.01 },
+      ])
+    ).toBeNull();
+  });
+
   it('raises safety alerts only above the normal-object baseline', () => {
     expect(
       detectSafetyAlert([

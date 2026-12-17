@@ -18,7 +18,6 @@ export const WASTE_PROMPTS = [
 export const SAFETY_PROMPTS = [
   'a normal household object or trash',
   'a weapon, explosive device, or bomb',
-  'self-harm, suicide, or person in distress',
   'graphic injury, blood, or medical biohazard',
 ] as const;
 
