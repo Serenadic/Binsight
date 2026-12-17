@@ -124,14 +124,11 @@ export function toMaterial(preds: Prediction[]): { material: Material; confidenc
   const top = ranked[0];
   const second = ranked[1]?.probability ?? 0;
   const margin = top.probability - second;
-  if (unknownScore >= top.probability || (top.probability < 0.22 && unknownScore > 0)) {
+  if (unknownScore >= top.probability || top.probability < 0.50 || margin < 0.12) {
     return { material: 'unknown', confidence: top.probability };
   }
-  if (top.probability >= 0.22 && (top.probability >= 0.35 || margin >= 0.04)) {
-    return { material: top.material, confidence: top.probability };
-  }
 
-  return { material: 'unknown', confidence: top.probability };
+  return { material: top.material, confidence: top.probability };
 }
 
 export function buildDisposalTip(material: Material, confidence: number): string {
