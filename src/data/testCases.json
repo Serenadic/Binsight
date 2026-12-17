@@ -1,0 +1,12 @@
+[
+  { "material": "plastic_bottle", "location": "General", "expected": "recycle" },
+  { "material": "plastic_bottle", "location": "San Francisco", "expected": "conditional" },
+  { "material": "glass", "location": "General", "expected": "recycle" },
+  { "material": "cardboard", "location": "General", "expected": "recycle" },
+  { "material": "cardboard", "location": "San Francisco", "expected": "conditional" },
+  { "material": "paper", "location": "Austin", "expected": "landfill" },
+  { "material": "metal", "location": "Seattle", "expected": "recycle" },
+  { "material": "food", "location": "General", "expected": "landfill" },
+  { "material": "battery", "location": "New York", "expected": "hazardous" },
+  { "material": "unknown", "location": "General", "expected": "landfill" }
+]
