@@ -2,7 +2,7 @@
 
 On-device waste sorting & local disposal guidance.
 
-Binsight uses the compact `onnx-community/SmolVLM-256M-Instruct` vision-language model with 4-bit weights through Transformers.js. It examines the uploaded photo, explains its material choice, and applies the selected city or town's disposal rules. Model inference runs in the browser; model weights are downloaded and cached by the browser on first use, and photos are not sent to a service.
+Binsight uses the compact `HuggingFaceTB/SmolVLM-256M-Instruct` vision-language model with 4-bit weights through Transformers.js. It examines the uploaded photo, explains its material choice, and applies the selected city or town's disposal rules. Model inference runs in the browser; model weights are downloaded and cached by the browser on first use, and photos are not sent to a service.
 
 ## Run locally
 
