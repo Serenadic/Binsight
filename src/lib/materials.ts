@@ -124,7 +124,7 @@ export function toMaterial(preds: Prediction[]): { material: Material; confidenc
         Boolean(prediction.material)
     )
     .sort((a, b) => b.probability - a.probability);
-  if (ranked.length === 0) return { material: 'unknown', confidence: 0 };
+  if (ranked.length === 0) return { material: 'unknown', confidence: unknownScore };
 
   const top = ranked[0];
   const second = ranked[1]?.probability ?? 0;

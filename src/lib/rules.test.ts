@@ -36,7 +36,10 @@ describe('policy rule engine', () => {
         { className: 'an unknown object or unrecognized waste — unclear photo', probability: 0.49 },
         { className: 'a plastic bottle or plastic container', probability: 0.35 },
       ])
-    ).toEqual({ material: 'unknown', confidence: 0.49 });
+    ).toEqual({ material: 'unknown', confidence: 0.35 });
+    expect(
+      toMaterial([{ className: 'an unknown object or unrecognized waste — unclear photo', probability: 0.42 }])
+    ).toEqual({ material: 'unknown', confidence: 0.42 });
     expect(
       toMaterial([{ className: 'a cardboard box or pizza box — a greasy box', probability: 0.78 }])
     ).toEqual({ material: 'cardboard', confidence: 0.78 });
