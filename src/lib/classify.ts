@@ -3,6 +3,7 @@ import {
   AutoProcessor,
   AutoTokenizer,
   RawImage,
+  Tensor,
 } from '@huggingface/transformers';
 import type { Prediction } from './materials';
 import { parseModelResponse } from './materials';
@@ -44,6 +45,9 @@ export async function classifyImage(imageUrl: string, topK = 5): Promise<Classif
   const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
   const inputs = await processor(prompt, image, { do_image_splitting: false });
   const output = await model.generate({ ...inputs, max_new_tokens: 120, do_sample: false });
+  if (!(output instanceof Tensor)) {
+    throw new Error('SmolVLM returned a non-token generation output');
+  }
   const newTokens = output.slice(null, [inputs.input_ids.dims[1], null]);
   const answer = tokenizer.batch_decode(newTokens, { skip_special_tokens: true })[0] ?? '';
   const result = parseModelResponse(answer);
