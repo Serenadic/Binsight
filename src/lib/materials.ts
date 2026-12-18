@@ -24,50 +24,70 @@ const PROMPT_TO_MATERIAL: Record<string, Material> = {
   'a battery or electronic device': 'battery',
 };
 
-export function detectSafetyAlert(preds: Prediction[]): SafetyAlert | null {
-  if (preds.length === 0) return null;
-  const byName = (name: string) =>
-    preds.reduce((highest, p) => {
-      const match = p.className.toLowerCase().includes(name);
-      return match ? Math.max(highest, p.probability) : highest;
-    }, 0);
-  const weapon = byName('weapon');
-  const biohazard = Math.max(byName('biohazard'), byName('blood'), byName('medical'));
-  const normal = byName('normal household');
-  const threshold = normal >= 0.7 ? 0.62 : 0.45;
-  const highest = [
-    { type: 'weapon' as const, probability: weapon },
-    { type: 'biohazard' as const, probability: biohazard },
-  ].sort((a, b) => b.probability - a.probability)[0];
+const MATERIALS = new Set<Material>([
+  'plastic_bottle',
+  'glass',
+  'cardboard',
+  'paper',
+  'metal',
+  'food',
+  'battery',
+  'unknown',
+]);
 
-  if (!highest || highest.probability < threshold || highest.probability <= normal) return null;
+export interface ModelWasteResult {
+  material: Material;
+  confidence: number;
+  description: string;
+  reasoning: string;
+}
 
-  if (highest.type === 'weapon') {
+export function parseModelResponse(response: string): ModelWasteResult {
+  const start = response.indexOf('{');
+  const end = response.lastIndexOf('}');
+  if (start < 0 || end <= start) {
     return {
-      type: 'weapon',
-      title: 'Safety Warning — Do Not Dispose in Any Bin',
-      message:
-        'This looks like a weapon, explosive, or dangerous device. Do not touch, move, or place it in household trash or recycling.',
-      resources: [
-        'Move to a safe distance immediately',
-        'Contact local emergency services (112 / 911 / 999) or local police',
-      ],
+      material: 'unknown',
+      confidence: 0,
+      description: response.trim().slice(0, 240),
+      reasoning: 'The model response was not valid structured output.',
     };
   }
 
-  if (highest.type === 'biohazard') {
+  try {
+    const parsed: unknown = JSON.parse(response.slice(start, end + 1));
+    if (!parsed || typeof parsed !== 'object') throw new Error('Invalid model response');
+    const value = parsed as Record<string, unknown>;
+    const proposedMaterial = value.material;
+    const rawConfidence = value.confidence;
+    const confidence =
+      typeof rawConfidence === 'number' && Number.isFinite(rawConfidence)
+        ? Math.max(0, Math.min(1, rawConfidence))
+        : 0;
+    const material =
+      typeof proposedMaterial === 'string' && MATERIALS.has(proposedMaterial as Material)
+        ? (proposedMaterial as Material)
+        : 'unknown';
+    const acceptedMaterial = material !== 'unknown' && confidence >= 0.65 ? material : 'unknown';
+    const text = (input: unknown) => (typeof input === 'string' ? input.trim().slice(0, 240) : '');
+
     return {
-      type: 'biohazard',
-      title: 'Medical / Biohazard Warning',
-      message:
-        'This appears to be a graphic injury, blood, or medical waste. Do not place biohazard items in regular recycling or trash.',
-      resources: [
-        'If someone is injured, seek medical help or call local emergency services (112 / 911)',
-        'For needles/sharps or medical waste, use a sealed sharps container or pharmacy take-back',
-      ],
+      material: acceptedMaterial,
+      confidence: acceptedMaterial === 'unknown' ? Math.min(confidence, 0.49) : confidence,
+      description: text(value.description),
+      reasoning: text(value.reasoning),
+    };
+  } catch {
+    return {
+      material: 'unknown',
+      confidence: 0,
+      description: response.trim().slice(0, 240),
+      reasoning: 'The model response could not be parsed, so the item was left unknown.',
     };
   }
+}
 
+export function detectSafetyAlert(_preds: Prediction[]): SafetyAlert | null {
   return null;
 }
 
@@ -76,6 +96,8 @@ export function toMaterial(preds: Prediction[]): { material: Material; confidenc
   const inferMaterial = (label: string): Material | undefined => {
     const exact = PROMPT_TO_MATERIAL[label];
     if (exact) return exact;
+    const prefixed = Object.entries(PROMPT_TO_MATERIAL).find(([prompt]) => label.startsWith(`${prompt} —`));
+    if (prefixed) return prefixed[1];
     const text = label.toLowerCase();
     if (text.includes('glass') || text.includes('jar')) return 'glass';
     if (text.includes('cardboard') || text.includes('pizza box')) return 'cardboard';

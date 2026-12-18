@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import rulesJson from '../data/rules.json';
 import testCasesJson from '../data/testCases.json';
-import { detectSafetyAlert, toMaterial } from './materials';
+import { detectSafetyAlert, parseModelResponse, toMaterial } from './materials';
 import { contaminationRisk } from './risk';
 import { evaluate, isKnownLocation, normalizeLocation, type Material, type Rule } from './rules';
 
@@ -30,18 +30,18 @@ describe('policy rule engine', () => {
     expect(evaluate('unknown', 'Remote Town', rules).decision).toBe('landfill');
   });
 
-  it('maps confident labels and rejects ambiguous waste', () => {
+  it('maps confident model labels and rejects ambiguous classifications', () => {
     expect(
       toMaterial([
-        { className: 'an unknown object or unrecognized waste', probability: 0.6 },
+        { className: 'an unknown object or unrecognized waste — unclear photo', probability: 0.49 },
         { className: 'a plastic bottle or plastic container', probability: 0.35 },
       ])
-    ).toEqual({ material: 'unknown', confidence: 0.35 });
+    ).toEqual({ material: 'unknown', confidence: 0.49 });
     expect(
-      toMaterial([{ className: 'cardboard box or pizza box', probability: 0.78 }])
+      toMaterial([{ className: 'a cardboard box or pizza box — a greasy box', probability: 0.78 }])
     ).toEqual({ material: 'cardboard', confidence: 0.78 });
     expect(
-      toMaterial([{ className: 'glass bottle or glass jar', probability: 0.81 }])
+      toMaterial([{ className: 'a glass bottle or glass jar', probability: 0.81 }])
     ).toEqual({ material: 'glass', confidence: 0.81 });
     expect(
       toMaterial([
@@ -51,26 +51,44 @@ describe('policy rule engine', () => {
     ).toEqual({ material: 'unknown', confidence: 0.42 });
   });
 
-  it('ignores mental-health text in image classification', () => {
+  it('accepts a clear SLM classification and its explanation', () => {
     expect(
-      detectSafetyAlert([
-        { className: 'self-harm, suicide, or person in distress', probability: 0.99 },
-        { className: 'a normal household object or trash', probability: 0.01 },
-      ])
-    ).toBeNull();
+      parseModelResponse(
+        '{"material":"paper","confidence":0.91,"description":"A printed leaflet is held in the foreground.","reasoning":"It is visibly paper, not a battery or weapon."}'
+      )
+    ).toEqual({
+      material: 'paper',
+      confidence: 0.91,
+      description: 'A printed leaflet is held in the foreground.',
+      reasoning: 'It is visibly paper, not a battery or weapon.',
+    });
   });
 
-  it('raises safety alerts only above the normal-object baseline', () => {
+  it('leaves uncertain battery guesses unknown', () => {
+    expect(
+      parseModelResponse(
+        '{"material":"battery","confidence":0.42,"description":"A pink round object","reasoning":"The item is unclear."}'
+      )
+    ).toEqual({
+      material: 'unknown',
+      confidence: 0.42,
+      description: 'A pink round object',
+      reasoning: 'The item is unclear.',
+    });
+  });
+
+  it('uses unknown when the model response is malformed or names an unsupported material', () => {
+    expect(parseModelResponse('not JSON')).toMatchObject({ material: 'unknown', confidence: 0 });
+    expect(
+      parseModelResponse('{"material":"weapon","confidence":0.99,"description":"A toy","reasoning":"Unclear"}')
+    ).toMatchObject({ material: 'unknown', confidence: 0.49 });
+  });
+
+  it('never raises weapon or biohazard alerts from image labels', () => {
     expect(
       detectSafetyAlert([
-        { className: 'a weapon, explosive device, or bomb', probability: 0.72 },
-        { className: 'a normal household object or trash', probability: 0.28 },
-      ])?.type
-    ).toBe('weapon');
-    expect(
-      detectSafetyAlert([
-        { className: 'a weapon, explosive device, or bomb', probability: 0.3 },
-        { className: 'a normal household object or trash', probability: 0.7 },
+        { className: 'a weapon, explosive device, or bomb', probability: 0.99 },
+        { className: 'a normal household object or trash', probability: 0.01 },
       ])
     ).toBeNull();
   });
