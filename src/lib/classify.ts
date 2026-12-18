@@ -8,7 +8,17 @@ import {
 import type { Prediction } from './materials';
 import { parseModelResponse } from './materials';
 
-export const LOCAL_MODEL_ID = 'HuggingFaceTB/SmolVLM-256M-Instruct';
+const MOBILE_DEVICE =
+  typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const DEVICE_MEMORY_GB =
+  typeof navigator !== 'undefined' && 'deviceMemory' in navigator
+    ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+    : undefined;
+
+export const LOCAL_MODEL_ID =
+  MOBILE_DEVICE || (DEVICE_MEMORY_GB !== undefined && DEVICE_MEMORY_GB < 8)
+    ? 'HuggingFaceTB/SmolVLM-256M-Instruct'
+    : 'HuggingFaceTB/SmolVLM-500M-Instruct';
 
 export const WASTE_PROMPT = `You are a careful waste-sorting assistant. Inspect the uploaded photo and classify the main visible item that appears intended for disposal. Do not classify people, backgrounds, toys, art, crafts, models, or printed pictures as waste. Never infer a battery, weapon, explosive, medical waste, or any other hazard from shape or color alone. Choose battery only when a battery or electronic device is clearly visible. If the item is not clearly disposable or its material cannot be identified, choose unknown. Use only these material values: plastic_bottle, glass, cardboard, paper, metal, food, battery, unknown. Return only a JSON object with material, confidence (number from 0 to 1 reflecting visual certainty), description (briefly describe the visible item), and reasoning (briefly explain the material choice).`;
 
