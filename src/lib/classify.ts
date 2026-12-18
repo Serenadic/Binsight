@@ -12,7 +12,7 @@ export const LOCAL_MODEL_ID = 'HuggingFaceTB/SmolVLM-256M-Instruct';
 
 export const WASTE_PROMPT = `You are a careful waste-sorting assistant. Inspect the uploaded photo and classify the main visible item that appears intended for disposal. Do not classify people, backgrounds, toys, art, crafts, models, or printed pictures as waste. Never infer a battery, weapon, explosive, medical waste, or any other hazard from shape or color alone. Choose battery only when a battery or electronic device is clearly visible. If the item is not clearly disposable or its material cannot be identified, choose unknown. Use only these material values: plastic_bottle, glass, cardboard, paper, metal, food, battery, unknown. Return only a JSON object with material, confidence (number from 0 to 1 reflecting visual certainty), description (briefly describe the visible item), and reasoning (briefly explain the material choice).`;
 
-const MODEL_OPTIONS = { dtype: 'q4' as const };
+const MODEL_OPTIONS = { dtype: 'q4' as const, subfolder: 'onnx' };
 
 let modelPromise: Promise<{
   model: Awaited<ReturnType<typeof AutoModelForVision2Seq.from_pretrained>>;
@@ -26,7 +26,12 @@ export async function loadModel() {
       AutoModelForVision2Seq.from_pretrained(LOCAL_MODEL_ID, MODEL_OPTIONS),
       AutoProcessor.from_pretrained(LOCAL_MODEL_ID),
       AutoTokenizer.from_pretrained(LOCAL_MODEL_ID),
-    ]).then(([model, processor, tokenizer]) => ({ model, processor, tokenizer }));
+    ])
+      .then(([model, processor, tokenizer]) => ({ model, processor, tokenizer }))
+      .catch((error: unknown) => {
+        modelPromise = null;
+        throw error;
+      });
   }
   return modelPromise;
 }
