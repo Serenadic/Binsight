@@ -620,7 +620,7 @@ export default function App() {
                   )}
                 </div>
 
-                {!demoPreview && explanation && (
+                {!demoPreview && override === 'auto' && !needsReview && explanation && (
                   <div className="labels">
                     <strong>Model explanation:</strong> {explanation}
                   </div>
