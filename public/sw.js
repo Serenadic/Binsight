@@ -1,4 +1,4 @@
-const CACHE_NAME = 'binsight-shell-v2';
+const CACHE_NAME = 'binsight-shell-v3';
 const APP_SCOPE = self.registration.scope;
 const SHELL_URL = new URL('./', APP_SCOPE).href;
 

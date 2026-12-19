@@ -17,7 +17,11 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
-      .catch((error: unknown) => console.error('Could not register the offline app shell:', error));
+      .register(`${import.meta.env.BASE_URL}sw.js?revision=3`, {
+        scope: import.meta.env.BASE_URL,
+        updateViaCache: 'none',
+      })
+      .then((registration) => registration.update())
+      .catch((error: unknown) => console.error('Could not update the offline app shell:', error));
   });
 }
