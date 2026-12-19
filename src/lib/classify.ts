@@ -20,8 +20,10 @@ export const LOCAL_MODEL_ID =
     ? 'HuggingFaceTB/SmolVLM-256M-Instruct'
     : 'HuggingFaceTB/SmolVLM-500M-Instruct';
 
-export const WASTE_PROMPT = `Describe the main physical item in the photo in ordinary words, then identify the closest material for disposal guidance. The known material streams are plastic bottle/container, glass, cardboard, paper, ordinary metal, food, battery/electronics, or unknown. Do not force unusual items into a standard stream: describe their specific item type in DESCRIPTION and say what material it appears to be. If the photo contains multiple objects or materials, describe each visible one and identify the dominant material; do not guess the whole scene from a tiny crop. Cardboard means corrugated boxes and flat cardboard sheets, even when clean or photographed close up. For aerosol/spray cans, identify the object as an aerosol can and its metal material; do not assume whether it is empty, recyclable, or hazardous from appearance alone. State that contents/emptiness cannot be confirmed visually when unclear. A drawing or printed picture is not the physical object it depicts. Reply exactly: MATERIAL: <one_category>\nCONFIDENCE: <number from 0 to 1>\nDESCRIPTION: <specific object, material, and any visible condition>\nREASONING: <visual evidence and limitations>.`;
-const RECHECK_PROMPT = `Look at the whole visible item and describe what it is and what material it is made from. Categories: plastic_bottle, glass, cardboard, paper, metal, food, battery, unknown. Use the closest material but name any unusual object specifically in DESCRIPTION. A flat or close-up cardboard box is cardboard. An aerosol can is metal, but its contents or emptiness cannot be confirmed from appearance alone. For several items, name each one. Reply exactly: MATERIAL: <one_category>\nCONFIDENCE: <number from 0 to 1>\nDESCRIPTION: <specific object and material>\nREASONING: <visual evidence and uncertainty>.`;
+export const WASTE_PROMPT =
+  'What physical item is visible, and what is it made of? Describe only what you can see in one short sentence. Do not give disposal advice.';
+const RECHECK_PROMPT =
+  'Look at the photo again. Name the visible item and its material in one short sentence. If you cannot identify either, say so.';
 
 const MODEL_OPTIONS = { dtype: 'q4' as const, subfolder: 'onnx' };
 
@@ -73,9 +75,9 @@ export async function classifyImage(imageUrl: string, topK = 5): Promise<Classif
     return tokenizer.batch_decode(newTokens, { skip_special_tokens: true })[0] ?? '';
   }
 
-  let result = parseModelResponse(await ask(WASTE_PROMPT, 120));
+  let result = parseModelResponse(await ask(WASTE_PROMPT, 48));
   if (result.material === 'unknown') {
-    const rechecked = parseModelResponse(await ask(RECHECK_PROMPT, 96));
+    const rechecked = parseModelResponse(await ask(RECHECK_PROMPT, 48));
     if (rechecked.material !== 'unknown') result = rechecked;
   }
   const materialPrompts: Record<typeof result.material, string> = {

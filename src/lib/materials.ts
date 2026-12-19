@@ -93,13 +93,38 @@ function materialValue(input: unknown): Material {
   return MATERIAL_ALIASES[normalized] ?? 'unknown';
 }
 
+function materialFromDescription(description: string): Material {
+  const value = description.toLowerCase();
+  if (/\b(battery|batteries|lithium[- ]ion|electronic device|e-waste)\b/.test(value)) {
+    return 'battery';
+  }
+  if (/\b(cardboard|corrugated|paperboard|shipping box|pizza box)\b/.test(value)) {
+    return 'cardboard';
+  }
+  if (/\b(glass|jar)\b/.test(value)) return 'glass';
+  if (/\b(paper|newspaper|envelope|leaflet)\b/.test(value)) return 'paper';
+  if (/\b(plastic|pet bottle|hdpe)\b/.test(value)) return 'plastic_bottle';
+  if (/\b(metal|aluminum|aluminium|steel|tin|can)\b/.test(value)) return 'metal';
+  if (/\b(food|fruit|vegetable|leftover|scrap)\b/.test(value)) return 'food';
+  return 'unknown';
+}
+
 function unstructuredResult(response: string): ModelWasteResult {
   const answer = response.trim().slice(0, 240);
+  const echoesDefinition = /^\s*(?:cardboard|paper|plastic|glass|metal)\s+means\b/i.test(answer);
+  const depictsAnItem = /\b(drawing of|picture of|illustration of|toy|craft)\b/i.test(answer);
+  const material =
+    depictsAnItem || echoesDefinition ? 'unknown' : materialFromDescription(answer);
   return {
-    material: 'unknown',
-    confidence: 0,
-    description: answer ? `The model replied: “${answer}”` : 'The model returned an empty answer.',
-    reasoning: 'It did not provide a verifiable category and confidence. The item may be a drawing or image, so it was left unknown.',
+    material,
+    confidence: material === 'unknown' ? 0 : 0.65,
+    description: answer,
+    reasoning:
+      material === 'unknown'
+        ? echoesDefinition
+          ? 'The model repeated a general definition instead of describing the photo.'
+          : 'The model did not identify a material clearly enough to map it to disposal guidance.'
+        : 'The material was mapped from the model’s plain-language description.',
   };
 }
 

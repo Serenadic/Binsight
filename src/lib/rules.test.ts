@@ -161,12 +161,27 @@ describe('policy rule engine', () => {
     ).toBe('recycle');
   });
 
-  it('keeps free-text answers unknown and explains why', () => {
-    expect(parseModelResponse('paper.')).toEqual({
+  it('maps plain-language visual descriptions when the model skips the schema', () => {
+    expect(parseModelResponse('A brown corrugated cardboard box with a folded edge.')).toEqual({
+      material: 'cardboard',
+      confidence: 0.65,
+      description: 'A brown corrugated cardboard box with a folded edge.',
+      reasoning: 'The material was mapped from the model’s plain-language description.',
+    });
+  });
+
+  it('does not classify a repeated definition or an unrecognized free-text answer', () => {
+    expect(
+      parseModelResponse(
+        'Cardboard means corrugated boxes and flat cardboard sheets, even when clean or photographed close up.'
+      )
+    ).toMatchObject({
       material: 'unknown',
       confidence: 0,
-      description: 'The model replied: “paper.”',
-      reasoning: 'It did not provide a verifiable category and confidence. The item may be a drawing or image, so it was left unknown.',
+    });
+    expect(parseModelResponse('I cannot tell what the image shows.')).toMatchObject({
+      material: 'unknown',
+      confidence: 0,
     });
   });
 
