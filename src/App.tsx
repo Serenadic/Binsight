@@ -6,6 +6,7 @@ import {
   checkSafety,
   classifyImage,
   loadModel,
+  LOCAL_MODEL_ID,
   type ClassificationResult,
 } from './lib/classify';
 import {
@@ -55,6 +56,7 @@ function loadHistory(): HistoryEntry[] {
 export default function App() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [demoPreview, setDemoPreview] = useState(false);
   const [predictions, setPredictions] = useState<ClassificationResult[]>([]);
   const [mapped, setMapped] = useState<{ material: Material; confidence: number } | null>(null);
   const [safetyAlert, setSafetyAlert] = useState<SafetyAlert | null>(null);
@@ -74,7 +76,11 @@ export default function App() {
 
   useEffect(() => {
     loadModel()
-      .then(() => setScannerStatus('Scanner ready'))
+      .then(() =>
+        setScannerStatus(
+          `On-device AI ready · SmolVLM ${LOCAL_MODEL_ID.includes('500M') ? '500M' : '256M'} q4`
+        )
+      )
       .catch((e) => {
         setScannerStatus('Scanner failed to load');
         setError(String(e));
@@ -125,6 +131,7 @@ export default function App() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
+    setDemoPreview(false);
     setPredictions([]);
     setMapped(null);
     setSafetyAlert(null);
@@ -148,6 +155,7 @@ export default function App() {
 
   async function analyze() {
     if (!previewUrl) return;
+    setDemoPreview(false);
     setBusy(true);
     setError(null);
     setFeedbackGiven(null);
@@ -163,7 +171,7 @@ export default function App() {
       setSafetyAlert(alert);
       setMapped(m);
 
-      if (!alert) {
+      if (!alert && m.material !== 'unknown') {
         const evaluated = evaluate(m.material, city, RULES, selectedCity?.countryCode);
         const itemRisk = contaminationRisk(m.material, evaluated, m.confidence);
         setHistory((prev) =>
@@ -195,7 +203,9 @@ export default function App() {
     [activeMaterial, city, selectedCity]
   );
   const risk = contaminationRisk(activeMaterial, rule, confidence);
-  const hasResult = Boolean(mapped) || override !== 'auto';
+  const needsReview = activeMaterial === 'unknown';
+  const hasResult = Boolean(mapped) || override !== 'auto' || demoPreview;
+  const explanation = predictions[0]?.className.split(' — ').slice(1).join(' — ');
   const normalizedCity = normalizeLocation(city);
   const disposalTip = buildDisposalTip(activeMaterial, confidence);
   const resolvedRegion = selectedCity
@@ -210,11 +220,32 @@ export default function App() {
   }
 
   function copySummary() {
-    const text = `Binsight (${selectedCity?.name ?? normalizedCity}): ${activeMaterial.replace('_', ' ')} -> ${rule.decision.toUpperCase()}. ${rule.instruction}`;
+    const decision = needsReview ? 'NEEDS REVIEW' : rule.decision.toUpperCase();
+    const instruction = needsReview
+      ? 'Choose a material or check local guidance before disposing.'
+      : rule.instruction;
+    const text = `Binsight (${selectedCity?.name ?? normalizedCity}): ${activeMaterial.replace('_', ' ')} -> ${decision}. ${instruction}`;
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
+  }
+
+  function showDemoPreview() {
+    setDemoPreview(true);
+    setPredictions([
+      {
+        className:
+          'paper, newspaper, or envelope — Example only: clean, dry paper packaging; check local acceptance rules.',
+        probability: 0.92,
+      },
+    ]);
+    setMapped({ material: 'paper', confidence: 0.92 });
+    setSafetyAlert(null);
+    setOverride('auto');
+    setFeedbackGiven(null);
+    setCopied(false);
+    setError(null);
   }
 
   function runTests() {
@@ -236,6 +267,15 @@ export default function App() {
 
   return (
     <div className="wrap">
+      <header className="app-header">
+        <div>
+          <h1>Binsight</h1>
+          <p className="sub">A photo in. Clear, local disposal guidance out.</p>
+        </div>
+        <div className="local-note">
+          Private on-device AI · SmolVLM {LOCAL_MODEL_ID.includes('500M') ? '500M' : '256M'} · q4
+        </div>
+      </header>
       <div className="grid">
         <div className="card">
           <label
@@ -265,6 +305,9 @@ export default function App() {
             <button className="primary" onClick={analyze} disabled={!previewUrl || busy}>
               {busy ? 'Checking…' : 'Check item'}
             </button>
+            <button type="button" onClick={showDemoPreview}>
+              Preview example
+            </button>
           </div>
           <div className="status">{scannerStatus}</div>
           {error && <div className="status error">{error}</div>}
@@ -290,7 +333,7 @@ export default function App() {
                       {h.material.replace('_', ' ')} <small>in {h.city}</small>
                     </span>
                     <span className={`hist-badge d-${h.decision}`}>
-                      {h.decision.toUpperCase()}
+                      {h.material === 'unknown' ? 'REVIEW' : h.decision.toUpperCase()}
                     </span>
                   </li>
                 ))}
@@ -372,30 +415,44 @@ export default function App() {
             </div>
           ) : (
             hasResult && (
-              <div>
-                <div className={`decision d-${rule.decision}`}>
-                  <span>{rule.decision.toUpperCase()}</span>
-                  <span style={{ fontSize: '0.85rem' }}>Contamination risk {risk}/100</span>
+              <div aria-live="polite">
+                {demoPreview && (
+                  <div className="demo-note">
+                    Example preview · illustrative only, not analyzed from a photo
+                  </div>
+                )}
+                <div className={`decision d-${needsReview ? 'conditional' : rule.decision}`}>
+                  <span>{needsReview ? 'NEEDS REVIEW' : rule.decision.toUpperCase()}</span>
+                  <span style={{ fontSize: '0.85rem' }}>
+                    {needsReview ? 'No confirmed material' : `Contamination risk ${risk}/100`}
+                  </span>
                 </div>
                 <div className="meta">
-                  <strong>Detected:</strong> {activeMaterial.replace('_', ' ')} ({Math.round(confidence * 100)}%)
+                  <strong>Detected:</strong>{' '}
+                  {needsReview
+                    ? 'unknown — choose a category to continue'
+                    : `${activeMaterial.replace('_', ' ')} · estimated confidence ${Math.round(confidence * 100)}%`}
                   <br />
-                  <strong>Reason:</strong> {rule.reason}
+                  <strong>Reason:</strong>{' '}
+                  {needsReview ? 'The image did not provide enough evidence to identify a physical waste item.' : rule.reason}
                 </div>
                 <div className="meta" style={{ marginTop: 6 }}>
-                  <strong>Instruction:</strong> {rule.instruction}
+                  <strong>Instruction:</strong>{' '}
+                  {needsReview ? 'Select a material above or check your local council guidance before disposing.' : rule.instruction}
                 </div>
-                <div className="risk-wrap">
-                  <div className="risk-bar">
-                    <div
-                      className="risk-fill"
-                      style={{
-                        width: `${risk}%`,
-                        background: risk < 35 ? '#2ea043' : risk < 65 ? '#d29922' : '#da3633',
-                      }}
-                    />
+                {!needsReview && (
+                  <div className="risk-wrap">
+                    <div className="risk-bar">
+                      <div
+                        className="risk-fill"
+                        style={{
+                          width: `${risk}%`,
+                          background: risk < 35 ? '#2ea043' : risk < 65 ? '#d29922' : '#da3633',
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="tip-box">
                   <div className="tip-text">
@@ -431,12 +488,9 @@ export default function App() {
                   )}
                 </div>
 
-                {predictions.length > 0 && (
+                {!demoPreview && explanation && (
                   <div className="labels">
-                    <strong>Top matches:</strong>{' '}
-                    {predictions
-                      .map((p) => `${p.className} (${Math.round(p.probability * 100)}%)`)
-                      .join(' · ')}
+                    <strong>Model explanation:</strong> {explanation}
                   </div>
                 )}
               </div>
