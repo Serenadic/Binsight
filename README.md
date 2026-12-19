@@ -2,7 +2,7 @@
 
 On-device waste sorting and local disposal guidance, built as an installable browser app for the hackathon.
 
-Binsight uses Transformers.js to run a local vision-language model in the browser. It uses `HuggingFaceTB/SmolVLM-500M-Instruct` with q4 ONNX weights except on devices that report 2 GB or less, which use `HuggingFaceTB/SmolVLM-256M-Instruct` to reduce memory pressure. The prompt asks the model to identify visible material from surface and structure rather than guess an object's identity from its shape or markings; unclear answers get a material-focused second look. Model weights are downloaded and cached by the browser; photos are not sent to an inference service.
+Binsight uses Transformers.js to run a local vision-language model in the browser. It uses `HuggingFaceTB/SmolVLM-500M-Instruct` with q4 ONNX weights except on devices that report 2 GB or less, which use `HuggingFaceTB/SmolVLM-256M-Instruct` to reduce memory pressure. The model is asked to choose a supported material category using visible cues, not guess an object's identity from its shape or markings; unclear answers get a second category-focused look. Model weights are downloaded and cached by the browser; photos are not sent to an inference service.
 
 ## Run locally
 

@@ -19,9 +19,9 @@ export const LOCAL_MODEL_ID =
     : 'HuggingFaceTB/SmolVLM-500M-Instruct';
 
 export const WASTE_PROMPT =
-  'Describe the main discarded item and the material visibly making it up. Base the material on surface and structure, not the item name, logo, printed marks, or outline. If you cannot see enough evidence to identify the material, say so. Use one short sentence; do not give disposal advice.';
+  'Classify the visible material of the main discarded item. Choose exactly one: cardboard, paper, plastic, glass, metal, food, battery, or unknown. Use visible material cues, not logos, printed marks, or guesses about the item’s function. Reply with only the category name.';
 const RECHECK_PROMPT =
-  'Look closely at the largest visible surface. What physical material does its texture and structure show? Ignore logos, printed marks, and guesses about the object’s function. If the material is not visually distinguishable, say so. Answer in one short sentence.';
+  'Look at the image again and classify the visible material, not the object. Choose exactly one: cardboard, paper, plastic, glass, metal, food, battery, or unknown. Ignore logos and printed marks. Reply with only the category name.';
 
 const MODEL_OPTIONS = { dtype: 'q4' as const, subfolder: 'onnx' };
 

@@ -168,6 +168,10 @@ describe('policy rule engine', () => {
       description: 'A brown corrugated cardboard box with a folded edge.',
       reasoning: 'The material was mapped from the model’s plain-language description.',
     });
+    expect(parseModelResponse('Cardboard')).toMatchObject({
+      material: 'cardboard',
+      confidence: 0.65,
+    });
   });
 
   it('does not classify a repeated definition or an unrecognized free-text answer', () => {
