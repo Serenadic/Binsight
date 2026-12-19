@@ -67,6 +67,31 @@ describe('policy rule engine', () => {
     });
   });
 
+  it('accepts the compact line format and enforces the confidence threshold', () => {
+    expect(
+      parseModelResponse(
+        'MATERIAL: paper\nCONFIDENCE: 0.86\nDESCRIPTION: A clean paper leaflet.\nREASONING: It is a disposable paper item.'
+      )
+    ).toEqual({
+      material: 'paper',
+      confidence: 0.86,
+      description: 'A clean paper leaflet.',
+      reasoning: 'It is a disposable paper item.',
+    });
+    expect(
+      parseModelResponse('MATERIAL: battery\nCONFIDENCE: 0.42\nDESCRIPTION: A pink circle.\nREASONING: Unclear.')
+    ).toMatchObject({ material: 'unknown', confidence: 0.42 });
+  });
+
+  it('keeps free-text answers unknown and explains why', () => {
+    expect(parseModelResponse('paper.')).toEqual({
+      material: 'unknown',
+      confidence: 0,
+      description: 'The model replied: “paper.”',
+      reasoning: 'It did not provide a verifiable category and confidence. The item may be a drawing or image, so it was left unknown.',
+    });
+  });
+
   it('leaves uncertain battery guesses unknown', () => {
     expect(
       parseModelResponse(

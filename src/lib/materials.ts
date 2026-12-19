@@ -42,15 +42,39 @@ export interface ModelWasteResult {
   reasoning: string;
 }
 
+const text = (input: unknown) => (typeof input === 'string' ? input.trim().slice(0, 240) : '');
+
+function unstructuredResult(response: string): ModelWasteResult {
+  const answer = response.trim().slice(0, 240);
+  return {
+    material: 'unknown',
+    confidence: 0,
+    description: answer ? `The model replied: “${answer}”` : 'The model returned an empty answer.',
+    reasoning: 'It did not provide a verifiable category and confidence. The item may be a drawing or image, so it was left unknown.',
+  };
+}
+
 export function parseModelResponse(response: string): ModelWasteResult {
   const start = response.indexOf('{');
   const end = response.lastIndexOf('}');
   if (start < 0 || end <= start) {
+    const materialLine = response.match(/^\s*(?:material|category)\s*[:=]\s*([a-z_ -]+)\s*$/im);
+    const confidenceLine = response.match(/^\s*confidence\s*[:=]\s*(0(?:\.\d+)?|1(?:\.0+)?)\s*$/im);
+    const descriptionLine = response.match(/^\s*description\s*[:=]\s*(.+)$/im);
+    const reasoningLine = response.match(/^\s*(?:reason|reasoning)\s*[:=]\s*(.+)$/im);
+
+    if (!materialLine) return unstructuredResult(response);
+
+    const normalized = materialLine[1].trim().toLowerCase().replace(/[ -]+/g, '_');
+    const proposedMaterial = MATERIALS.has(normalized as Material) ? (normalized as Material) : 'unknown';
+    const rawConfidence = confidenceLine ? Number(confidenceLine[1]) : 0;
+    const confidence = Math.max(0, Math.min(1, rawConfidence));
+    const acceptedMaterial = proposedMaterial !== 'unknown' && confidence >= 0.65 ? proposedMaterial : 'unknown';
     return {
-      material: 'unknown',
-      confidence: 0,
-      description: response.trim().slice(0, 240),
-      reasoning: 'The model response was not valid structured output.',
+      material: acceptedMaterial,
+      confidence: acceptedMaterial === 'unknown' ? Math.min(confidence, 0.49) : confidence,
+      description: text(descriptionLine?.[1]),
+      reasoning: text(reasoningLine?.[1]),
     };
   }
 
@@ -69,7 +93,6 @@ export function parseModelResponse(response: string): ModelWasteResult {
         ? (proposedMaterial as Material)
         : 'unknown';
     const acceptedMaterial = material !== 'unknown' && confidence >= 0.65 ? material : 'unknown';
-    const text = (input: unknown) => (typeof input === 'string' ? input.trim().slice(0, 240) : '');
 
     return {
       material: acceptedMaterial,
@@ -78,12 +101,7 @@ export function parseModelResponse(response: string): ModelWasteResult {
       reasoning: text(value.reasoning),
     };
   } catch {
-    return {
-      material: 'unknown',
-      confidence: 0,
-      description: response.trim().slice(0, 240),
-      reasoning: 'The model response could not be parsed, so the item was left unknown.',
-    };
+    return unstructuredResult(response);
   }
 }
 
