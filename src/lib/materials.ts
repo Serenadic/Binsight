@@ -47,14 +47,15 @@ const MATERIAL_ALIASES: Record<string, Material> = {
   paper_sheet: 'paper',
   aluminum_can: 'metal',
   aluminium_can: 'metal',
+  aerosol_can: 'metal',
+  spray_can: 'metal',
+  pressurized_can: 'metal',
+  pressurised_can: 'metal',
   tin_can: 'metal',
   metal_foil: 'metal',
   food_scraps: 'food',
   organic_waste: 'food',
   produce: 'food',
-  electronic_device: 'battery',
-  electronics: 'battery',
-  e_waste: 'battery',
   lithium_battery: 'battery',
 };
 
@@ -115,14 +116,19 @@ export function parseModelResponse(response: string): ModelWasteResult {
 
     if (!materialLine) return unstructuredResult(response);
 
+    const description = text(descriptionLine?.[1]);
+    const reasoning = text(reasoningLine?.[1]);
     const proposedMaterial = materialValue(materialLine[1]);
     const confidence = confidenceValue(confidenceLine?.[1]);
-    const acceptedMaterial = proposedMaterial !== 'unknown' && confidence >= 0.65 ? proposedMaterial : 'unknown';
+    const acceptedMaterial =
+      proposedMaterial !== 'unknown' && confidence >= minimumConfidence(proposedMaterial)
+        ? proposedMaterial
+        : 'unknown';
     return {
       material: acceptedMaterial,
       confidence: acceptedMaterial === 'unknown' ? Math.min(confidence, 0.49) : confidence,
-      description: text(descriptionLine?.[1]),
-      reasoning: text(reasoningLine?.[1]),
+      description,
+      reasoning,
     };
   }
 
@@ -131,18 +137,25 @@ export function parseModelResponse(response: string): ModelWasteResult {
     if (!parsed || typeof parsed !== 'object') throw new Error('Invalid model response');
     const value = parsed as Record<string, unknown>;
     const confidence = confidenceValue(value.confidence);
+    const description = text(value.description);
+    const reasoning = text(value.reasoning);
     const material = materialValue(value.material);
-    const acceptedMaterial = material !== 'unknown' && confidence >= 0.65 ? material : 'unknown';
+    const acceptedMaterial =
+      material !== 'unknown' && confidence >= minimumConfidence(material) ? material : 'unknown';
 
     return {
       material: acceptedMaterial,
       confidence: acceptedMaterial === 'unknown' ? Math.min(confidence, 0.49) : confidence,
-      description: text(value.description),
-      reasoning: text(value.reasoning),
+      description,
+      reasoning,
     };
   } catch {
     return unstructuredResult(response);
   }
+}
+
+function minimumConfidence(material: Material): number {
+  return material === 'battery' ? 0.65 : 0.4;
 }
 
 export function detectSafetyAlert(_preds: Prediction[]): SafetyAlert | null {
@@ -168,7 +181,9 @@ export function toMaterial(preds: Prediction[]): { material: Material; confidenc
   };
   const unknownScore = preds.reduce((highest, prediction) => {
     const text = prediction.className.toLowerCase();
-    return text.includes('unknown') || text.includes('unrecognized')
+    const describesDepiction = /\b(drawing|illustration|printed picture|toy|craft|model)\b/.test(text);
+    return (text.includes('unknown') || text.includes('unrecognized')) &&
+      (!inferMaterial(text) || describesDepiction)
       ? Math.max(highest, prediction.probability)
       : highest;
   }, 0);
@@ -187,7 +202,11 @@ export function toMaterial(preds: Prediction[]): { material: Material; confidenc
   const top = ranked[0];
   const second = ranked[1]?.probability ?? 0;
   const margin = top.probability - second;
-  if (unknownScore >= top.probability || top.probability < 0.50 || margin < 0.12) {
+  if (
+    unknownScore >= top.probability ||
+    top.probability < minimumConfidence(top.material) ||
+    margin < 0.12
+  ) {
     return { material: 'unknown', confidence: top.probability };
   }
 

@@ -112,3 +112,19 @@ export function evaluate(
     }
   );
 }
+
+export function refineItemRule(rule: Rule, description: string): Rule {
+  const notes = description.toLowerCase();
+  const mentionsAerosol =
+    /\b(aerosol|spray can|pressurized can|pressurised can)\b/.test(notes) &&
+    !/\bnot\s+(?:an?\s+)?(?:aerosol|spray can)\b/.test(notes);
+  if (!mentionsAerosol) return rule;
+
+  return {
+    ...rule,
+    decision: 'conditional',
+    reason: 'This is a metal aerosol can. A photo cannot confirm whether it is completely empty.',
+    instruction:
+      'Some programs accept completely empty aerosol cans. Check local guidance; do not puncture or crush a can that may still contain product.',
+  };
+}

@@ -21,6 +21,7 @@ import {
   evaluate,
   isKnownLocation,
   normalizeLocation,
+  refineItemRule,
   type Decision,
   type Material,
   type Rule,
@@ -288,16 +289,28 @@ export default function App() {
   const activeMaterial: Material =
     override === 'auto' ? (mapped?.material ?? 'unknown') : override;
   const confidence = override === 'auto' ? (mapped?.confidence ?? 0) : 1;
+  const explanation = predictions[0]?.className.split(' — ').slice(1).join(' — ');
+  const aerosolDetected =
+    !demoPreview &&
+    override === 'auto' &&
+    /\b(aerosol|spray can|pressurized can|pressurised can)\b/i.test(explanation ?? '') &&
+    !/\bnot\s+(?:an?\s+)?(?:aerosol|spray can)\b/i.test(explanation ?? '');
   const rule = useMemo(
-    () => evaluate(activeMaterial, city, RULES, selectedCity?.countryCode),
-    [activeMaterial, city, selectedCity]
+    () => {
+      return refineItemRule(
+        evaluate(activeMaterial, city, RULES, selectedCity?.countryCode),
+        aerosolDetected ? explanation ?? '' : ''
+      );
+    },
+    [activeMaterial, city, selectedCity, aerosolDetected, explanation]
   );
   const risk = contaminationRisk(activeMaterial, rule, confidence);
   const needsReview = activeMaterial === 'unknown';
   const hasResult = Boolean(mapped) || override !== 'auto' || demoPreview;
-  const explanation = predictions[0]?.className.split(' — ').slice(1).join(' — ');
   const normalizedCity = normalizeLocation(city);
-  const disposalTip = buildDisposalTip(activeMaterial, confidence);
+  const disposalTip = aerosolDetected
+    ? 'Aerosol cans are recyclable in some programs when completely empty. This photo cannot confirm that; check local guidance and never puncture a can.'
+    : buildDisposalTip(activeMaterial, confidence);
   const resolvedRegion = selectedCity
     ? COUNTRY_CODE_TO_REGION[selectedCity.countryCode.toLowerCase()] ?? rule.location
     : rule.location;
@@ -620,9 +633,10 @@ export default function App() {
                   )}
                 </div>
 
-                {!demoPreview && override === 'auto' && !needsReview && explanation && (
+                {!demoPreview && override === 'auto' && explanation && (
                   <div className="labels">
-                    <strong>Model explanation:</strong> {explanation}
+                    <strong>{needsReview ? 'Unverified model notes:' : 'Model description:'}</strong>{' '}
+                    {explanation}
                   </div>
                 )}
               </div>

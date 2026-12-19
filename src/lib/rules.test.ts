@@ -3,7 +3,14 @@ import rulesJson from '../data/rules.json';
 import testCasesJson from '../data/testCases.json';
 import { detectSafetyAlert, parseModelResponse, toMaterial } from './materials';
 import { contaminationRisk } from './risk';
-import { evaluate, isKnownLocation, normalizeLocation, type Material, type Rule } from './rules';
+import {
+  evaluate,
+  isKnownLocation,
+  normalizeLocation,
+  refineItemRule,
+  type Material,
+  type Rule,
+} from './rules';
 
 const rules = rulesJson as unknown as Rule[];
 const testCases = testCasesJson as unknown as {
@@ -52,6 +59,25 @@ describe('policy rule engine', () => {
         { className: 'paper, newspaper, or envelope', probability: 0.34 },
       ])
     ).toEqual({ material: 'unknown', confidence: 0.42 });
+    const describedCardboard = parseModelResponse(
+      'MATERIAL: unknown\nCONFIDENCE: 0.9\nDESCRIPTION: A brown corrugated cardboard box, photographed close up.\nREASONING: Cardboard texture and folded edge are visible.'
+    );
+    expect(
+      toMaterial([
+        {
+          className: `an unknown object or unrecognized waste — ${describedCardboard.description} — ${describedCardboard.reasoning}`,
+          probability: describedCardboard.confidence,
+        },
+      ])
+    ).toEqual({ material: 'cardboard', confidence: 0.49 });
+    expect(
+      toMaterial([
+        {
+          className: 'an unknown object or unrecognized waste — a drawing of a cardboard box',
+          probability: 0.49,
+        },
+      ])
+    ).toEqual({ material: 'unknown', confidence: 0.49 });
   });
 
   it('accepts a clear SLM classification and its explanation', () => {
@@ -112,6 +138,27 @@ describe('policy rule engine', () => {
         '{"material":"food scraps","confidence":0.84,"description":"Vegetable peels.","reasoning":"Food scraps are visible."}'
       )
     ).toMatchObject({ material: 'food', confidence: 0.84 });
+  });
+
+  it('classifies aerosol cans as metal without claiming they are always hazardous', () => {
+    expect(
+      parseModelResponse(
+        'MATERIAL: aerosol can\nCONFIDENCE: 0.82\nDESCRIPTION: A metal aerosol can.\nREASONING: The spray nozzle is visible; contents cannot be confirmed.'
+      )
+    ).toMatchObject({ material: 'metal', confidence: 0.82 });
+    expect(evaluate('metal', 'General', rules).decision).toBe('recycle');
+    expect(
+      refineItemRule(
+        evaluate('metal', 'General', rules),
+        'A metal aerosol can; contents cannot be confirmed.'
+      )
+    ).toMatchObject({ decision: 'conditional' });
+    expect(
+      refineItemRule(
+        evaluate('metal', 'General', rules),
+        'A metal can, not an aerosol spray can.'
+      ).decision
+    ).toBe('recycle');
   });
 
   it('keeps free-text answers unknown and explains why', () => {
