@@ -12,9 +12,9 @@ npm test
 npm run dev
 ```
 
-Open the local Vite URL, enter your city or town, upload a photo, and click **Check item**. The first run downloads the selected model; subsequent use can reuse the browser cache.
+Open the local Vite URL, enter your city or town, upload a photo, and click **Check item**. The first run downloads the selected model; subsequent use can reuse the browser cache. Uploads are decoded by the browser and resized/converted to JPEG before analysis, which supports the image formats that the browser can open (including common JPEG, PNG, WebP, GIF, AVIF, BMP, and supported HEIC/TIFF files). Animated images use the first frame. If a browser cannot decode a format, save or export it as JPG or PNG first.
 
-Use **Preview example** to demo the local-rule flow instantly without a photo or model inference. The sample is labeled as illustrative and is never added to your history.
+Use **Run AI on real photo** to send the bundled real cardboard photograph through the same local SmolVLM inference as an upload. The photo is from the [TrashNet dataset](https://github.com/garythung/trashnet), by Gary Thung and Mindy Yang; its repository is MIT-licensed and asks users to cite the dataset. **Preview rules only** remains an illustrative, no-inference example.
 
 ## Install on your device
 

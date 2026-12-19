@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import rulesJson from './data/rules.json';
 import testCasesJson from './data/testCases.json';
 import { searchCity, type CityResult } from './lib/citySearch';
@@ -43,6 +43,65 @@ interface HistoryEntry {
 }
 
 const HISTORY_KEY = 'binsight_history_v1';
+const SAMPLE_PHOTO_URL = `${import.meta.env.BASE_URL}images/trashnet-cardboard.jpg`;
+const MAX_IMAGE_DIMENSION = 1280;
+
+async function normalizeImageFile(file: File): Promise<string> {
+  const sourceUrl = URL.createObjectURL(file);
+  let bitmap: ImageBitmap | null = null;
+
+  try {
+    let drawable: CanvasImageSource;
+    let width: number;
+    let height: number;
+
+    try {
+      if (typeof createImageBitmap !== 'function') {
+        throw new Error('ImageBitmap decoding is unavailable');
+      }
+      bitmap = await createImageBitmap(file);
+      drawable = bitmap;
+      width = bitmap.width;
+      height = bitmap.height;
+    } catch {
+      const image = new Image();
+      image.src = sourceUrl;
+      await image.decode();
+      drawable = image;
+      width = image.naturalWidth;
+      height = image.naturalHeight;
+    }
+
+    if (!width || !height) {
+      throw new Error('The selected file does not contain a decodable image.');
+    }
+
+    const scale = Math.min(1, MAX_IMAGE_DIMENSION / width, MAX_IMAGE_DIMENSION / height);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Your browser could not prepare this image.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(drawable, 0, 0, canvas.width, canvas.height);
+
+    const jpeg = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) =>
+          blob
+            ? resolve(blob)
+            : reject(new Error('Your browser could not convert this image.')),
+        'image/jpeg',
+        0.9
+      );
+    });
+    return URL.createObjectURL(jpeg);
+  } finally {
+    bitmap?.close();
+    URL.revokeObjectURL(sourceUrl);
+  }
+}
 
 function loadHistory(): HistoryEntry[] {
   try {
@@ -57,6 +116,8 @@ export default function App() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [demoPreview, setDemoPreview] = useState(false);
+  const [samplePhoto, setSamplePhoto] = useState(false);
+  const [preparingImage, setPreparingImage] = useState(false);
   const [predictions, setPredictions] = useState<ClassificationResult[]>([]);
   const [mapped, setMapped] = useState<{ material: Material; confidence: number } | null>(null);
   const [safetyAlert, setSafetyAlert] = useState<SafetyAlert | null>(null);
@@ -73,6 +134,8 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
   const [testLog, setTestLog] = useState<string | null>(null);
+  const previewObjectUrl = useRef<string | null>(null);
+  const uploadSequence = useRef(0);
 
   useEffect(() => {
     loadModel()
@@ -86,6 +149,13 @@ export default function App() {
         setError(String(e));
       });
   }, []);
+
+  useEffect(
+    () => () => {
+      if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+    },
+    []
+  );
 
   useEffect(() => {
     try {
@@ -126,23 +196,43 @@ export default function App() {
     };
   }, [city, selectedCity]);
 
-  function loadFile(file: File) {
-    if (!file.type.startsWith('image/')) return;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    setDemoPreview(false);
-    setPredictions([]);
-    setMapped(null);
-    setSafetyAlert(null);
-    setOverride('auto');
-    setFeedbackGiven(null);
-    setCopied(false);
+  async function loadFile(file: File) {
+    const sequence = ++uploadSequence.current;
+    setPreparingImage(true);
     setError(null);
+    try {
+      const url = await normalizeImageFile(file);
+      if (sequence !== uploadSequence.current) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+      previewObjectUrl.current = url;
+      setPreviewUrl(url);
+      setDemoPreview(false);
+      setSamplePhoto(false);
+      setPredictions([]);
+      setMapped(null);
+      setSafetyAlert(null);
+      setOverride('auto');
+      setFeedbackGiven(null);
+      setCopied(false);
+    } catch (e) {
+      if (sequence === uploadSequence.current) {
+        setError(
+          `Could not open this image in your browser. Try saving it as JPG or PNG. ${
+            e instanceof Error ? e.message : String(e)
+          }`
+        );
+      }
+    } finally {
+      if (sequence === uploadSequence.current) setPreparingImage(false);
+    }
   }
 
   function onFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.currentTarget.value = '';
     if (file) loadFile(file);
   }
 
@@ -153,8 +243,8 @@ export default function App() {
     if (file) loadFile(file);
   }
 
-  async function analyze() {
-    if (!previewUrl) return;
+  async function analyze(imageUrl = previewUrl) {
+    if (!imageUrl) return;
     setDemoPreview(false);
     setBusy(true);
     setError(null);
@@ -162,8 +252,8 @@ export default function App() {
     setCopied(false);
     try {
       const [preds, safetyPreds] = await Promise.all([
-        classifyImage(previewUrl, 5),
-        checkSafety(previewUrl),
+        classifyImage(imageUrl, 5),
+        checkSafety(imageUrl),
       ]);
       const alert = detectSafetyAlert(safetyPreds);
       const m = toMaterial(preds);
@@ -232,6 +322,7 @@ export default function App() {
   }
 
   function showDemoPreview() {
+    setSamplePhoto(false);
     setDemoPreview(true);
     setPredictions([
       {
@@ -246,6 +337,24 @@ export default function App() {
     setFeedbackGiven(null);
     setCopied(false);
     setError(null);
+  }
+
+  function runSamplePhoto() {
+    if (previewObjectUrl.current) {
+      URL.revokeObjectURL(previewObjectUrl.current);
+      previewObjectUrl.current = null;
+    }
+    setPreviewUrl(SAMPLE_PHOTO_URL);
+    setSamplePhoto(true);
+    setDemoPreview(false);
+    setPredictions([]);
+    setMapped(null);
+    setSafetyAlert(null);
+    setOverride('auto');
+    setFeedbackGiven(null);
+    setCopied(false);
+    setError(null);
+    void analyze(SAMPLE_PHOTO_URL);
   }
 
   function runTests() {
@@ -297,19 +406,42 @@ export default function App() {
               </div>
             )}
           </label>
-          <input id="fileInput" type="file" accept="image/*" capture="environment" onChange={onFile} />
+          <input
+            id="fileInput"
+            type="file"
+            accept="image/*,.heic,.heif,.tif,.tiff,.bmp,.avif"
+            onChange={onFile}
+            disabled={busy || preparingImage}
+          />
           <div className="controls">
             <label className="btn" htmlFor="fileInput">
-              Choose photo
+              {preparingImage ? 'Preparing…' : 'Choose photo'}
             </label>
-            <button className="primary" onClick={analyze} disabled={!previewUrl || busy}>
+            <button
+              className="primary"
+              onClick={() => analyze()}
+              disabled={!previewUrl || busy || preparingImage}
+            >
               {busy ? 'Checking…' : 'Check item'}
             </button>
-            <button type="button" onClick={showDemoPreview}>
-              Preview example
+            <button type="button" onClick={runSamplePhoto} disabled={busy || preparingImage}>
+              Run AI on real photo
+            </button>
+            <button type="button" onClick={showDemoPreview} disabled={busy || preparingImage}>
+              Preview rules only
             </button>
           </div>
+          {samplePhoto && (
+            <div className="image-attribution">
+              Real cardboard photo from the{' '}
+              <a href="https://github.com/garythung/trashnet" target="_blank" rel="noreferrer">
+                TrashNet dataset
+              </a>{' '}
+              (Gary Thung and Mindy Yang, MIT license).
+            </div>
+          )}
           <div className="status">{scannerStatus}</div>
+          {preparingImage && <div className="status">Preparing image for on-device analysis…</div>}
           {error && <div className="status error">{error}</div>}
 
           {history.length > 0 && (
