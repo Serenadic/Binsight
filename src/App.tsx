@@ -389,15 +389,6 @@ export default function App() {
 
   return (
     <div className="wrap">
-      <header className="app-header">
-        <div>
-          <h1>Binsight</h1>
-          <p className="sub">A photo in. Clear, local disposal guidance out.</p>
-        </div>
-        <div className="local-note">
-          Private on-device AI · SmolVLM {LOCAL_MODEL_ID.includes('500M') ? '500M' : '256M'} · q4
-        </div>
-      </header>
       <div className="grid">
         <div className="card">
           <label

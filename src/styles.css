@@ -28,47 +28,6 @@ body {
   margin: 0 auto;
 }
 
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 16px;
-  margin-bottom: 24px;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.app-header {
-  align-items: center;
-}
-
-.app-header .sub {
-  margin-bottom: 0;
-}
-
-h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.sub {
-  color: var(--muted);
-  font-size: 0.9rem;
-  margin-top: 2px;
-}
-
-.local-note {
-  font-size: 0.8rem;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  padding: 5px 10px;
-  border-radius: 6px;
-}
-
 .grid {
   display: grid;
   grid-template-columns: 1fr 1.05fr;
