@@ -8,22 +8,20 @@ import {
 import type { Prediction } from './materials';
 import { parseModelResponse } from './materials';
 
-const MOBILE_DEVICE =
-  typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const DEVICE_MEMORY_GB =
   typeof navigator !== 'undefined' && 'deviceMemory' in navigator
     ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
     : undefined;
 
 export const LOCAL_MODEL_ID =
-  MOBILE_DEVICE || (DEVICE_MEMORY_GB !== undefined && DEVICE_MEMORY_GB < 8)
+  DEVICE_MEMORY_GB !== undefined && DEVICE_MEMORY_GB <= 2
     ? 'HuggingFaceTB/SmolVLM-256M-Instruct'
     : 'HuggingFaceTB/SmolVLM-500M-Instruct';
 
 export const WASTE_PROMPT =
-  'What physical item is visible, and what is it made of? Describe only what you can see in one short sentence. Do not give disposal advice.';
+  'Describe the main discarded item and the material visibly making it up. Base the material on surface and structure, not the item name, logo, printed marks, or outline. If you cannot see enough evidence to identify the material, say so. Use one short sentence; do not give disposal advice.';
 const RECHECK_PROMPT =
-  'Look at the photo again. Name the visible item and its material in one short sentence. If you cannot identify either, say so.';
+  'Look closely at the largest visible surface. What physical material does its texture and structure show? Ignore logos, printed marks, and guesses about the object’s function. If the material is not visually distinguishable, say so. Answer in one short sentence.';
 
 const MODEL_OPTIONS = { dtype: 'q4' as const, subfolder: 'onnx' };
 
