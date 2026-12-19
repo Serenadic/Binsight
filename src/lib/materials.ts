@@ -58,10 +58,10 @@ export function parseModelResponse(response: string): ModelWasteResult {
   const start = response.indexOf('{');
   const end = response.lastIndexOf('}');
   if (start < 0 || end <= start) {
-    const materialLine = response.match(/^\s*(?:material|category)\s*[:=]\s*([a-z_ -]+)\s*$/im);
-    const confidenceLine = response.match(/^\s*confidence\s*[:=]\s*(0(?:\.\d+)?|1(?:\.0+)?)\s*$/im);
-    const descriptionLine = response.match(/^\s*description\s*[:=]\s*(.+)$/im);
-    const reasoningLine = response.match(/^\s*(?:reason|reasoning)\s*[:=]\s*(.+)$/im);
+    const materialLine = response.match(/(?:^|\n|;)\s*(?:material|category)\s*[:=]\s*([a-z_ -]+?)(?=\s*(?:;|\n|$))/im);
+    const confidenceLine = response.match(/(?:^|\n|;)\s*confidence\s*[:=]\s*(0(?:\.\d+)?|1(?:\.0+)?)(?=\s*(?:;|\n|$))/im);
+    const descriptionLine = response.match(/(?:^|\n|;)\s*description\s*[:=]\s*(.+?)(?=\s*(?:;|\n|$))/im);
+    const reasoningLine = response.match(/(?:^|\n|;)\s*(?:reason|reasoning)\s*[:=]\s*(.+?)(?=\s*(?:;|\n|$))/im);
 
     if (!materialLine) return unstructuredResult(response);
 
