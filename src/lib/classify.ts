@@ -20,7 +20,8 @@ export const LOCAL_MODEL_ID =
     ? 'HuggingFaceTB/SmolVLM-256M-Instruct'
     : 'HuggingFaceTB/SmolVLM-500M-Instruct';
 
-export const WASTE_PROMPT = `You are a careful waste-sorting assistant. Inspect the photo and identify the main physical item only if it is clearly intended for disposal. A drawing, illustration, printed picture, toy, craft, or model is not waste just because it depicts an object or is made of paper. Never infer a battery or hazard from shape or color alone. Choose battery only when a real battery or electronic device is clearly visible. If it is not clearly disposable, choose unknown. Use only these categories: plastic_bottle, glass, cardboard, paper, metal, food, battery, unknown. Reply with exactly these four lines, with one value per line and no semicolons: MATERIAL: <one_category>\nCONFIDENCE: <number from 0 to 1>\nDESCRIPTION: <brief visible details>\nREASONING: <why it is or is not clearly disposable>. Do not add any other text.`;
+export const WASTE_PROMPT = `Identify the main physical waste item's material, not whether its owner intends to throw it away. Use visible evidence and choose the closest category: plastic_bottle (plastic bottles, tubs, cups, or containers), glass (bottles or jars), cardboard (corrugated boxes, cardboard sheets, or pizza boxes), paper (sheets, mail, or newspapers), metal (cans or foil), food (scraps or produce), battery (only a visible battery or electronic device), or unknown. A real brown cardboard box or sheet is cardboard even when flat, clean, or photographed alone. Do not confuse an object with a drawing or printed picture of it. For mixed items, identify the dominant material and mention other materials in the description. Choose unknown only when the physical item or its material cannot be determined. Reply with exactly these four lines: MATERIAL: <one_category>\nCONFIDENCE: <number from 0 to 1>\nDESCRIPTION: <object and visible material>\nREASONING: <brief visual evidence>.`;
+const RECHECK_PROMPT = `Look directly at the main physical item. Identify its visible material, not whether someone intends to throw it away. Choose one: plastic_bottle, glass, cardboard, paper, metal, food, battery, unknown. Use visible texture and structure to distinguish paper, cardboard, glass, and plastic; do not guess from color alone. Use unknown only if the item or its material is not visible. Reply exactly: MATERIAL: <one_category>\nCONFIDENCE: <number from 0 to 1>\nDESCRIPTION: <what is visible>\nREASONING: <visual evidence>.`;
 
 const MODEL_OPTIONS = { dtype: 'q4' as const, subfolder: 'onnx' };
 
@@ -51,21 +52,32 @@ export type ClassificationResult = Prediction;
 export async function classifyImage(imageUrl: string, topK = 5): Promise<ClassificationResult[]> {
   const { model, processor, tokenizer } = await loadModel();
   const image = await RawImage.fromURL(imageUrl);
-  const messages = [
-    {
-      role: 'user',
-      content: [{ type: 'image' }, { type: 'text', text: WASTE_PROMPT }],
-    },
-  ];
-  const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
-  const inputs = await processor(prompt, image, { do_image_splitting: false });
-  const output = await model.generate({ ...inputs, max_new_tokens: 120, do_sample: false });
-  if (!(output instanceof Tensor)) {
-    throw new Error('SmolVLM returned a non-token generation output');
+  async function ask(promptText: string, maxNewTokens: number): Promise<string> {
+    const messages = [
+      {
+        role: 'user',
+        content: [{ type: 'image' }, { type: 'text', text: promptText }],
+      },
+    ];
+    const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
+    const inputs = await processor(prompt, image, { do_image_splitting: false });
+    const output = await model.generate({
+      ...inputs,
+      max_new_tokens: maxNewTokens,
+      do_sample: false,
+    });
+    if (!(output instanceof Tensor)) {
+      throw new Error('SmolVLM returned a non-token generation output');
+    }
+    const newTokens = output.slice(null, [inputs.input_ids.dims[1], null]);
+    return tokenizer.batch_decode(newTokens, { skip_special_tokens: true })[0] ?? '';
   }
-  const newTokens = output.slice(null, [inputs.input_ids.dims[1], null]);
-  const answer = tokenizer.batch_decode(newTokens, { skip_special_tokens: true })[0] ?? '';
-  const result = parseModelResponse(answer);
+
+  let result = parseModelResponse(await ask(WASTE_PROMPT, 120));
+  if (result.material === 'unknown') {
+    const rechecked = parseModelResponse(await ask(RECHECK_PROMPT, 96));
+    if (rechecked.material !== 'unknown') result = rechecked;
+  }
   const materialPrompts: Record<typeof result.material, string> = {
     plastic_bottle: 'a plastic bottle or plastic container',
     glass: 'a glass bottle or glass jar',

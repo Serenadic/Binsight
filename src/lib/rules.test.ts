@@ -83,6 +83,37 @@ describe('policy rule engine', () => {
     ).toMatchObject({ material: 'unknown', confidence: 0.42 });
   });
 
+  it('accepts percentage confidence from model responses', () => {
+    expect(
+      parseModelResponse(
+        'MATERIAL: cardboard\nCONFIDENCE: 82%\nDESCRIPTION: A flat cardboard box.\nREASONING: Corrugated cardboard is visible.'
+      )
+    ).toEqual({
+      material: 'cardboard',
+      confidence: 0.82,
+      description: 'A flat cardboard box.',
+      reasoning: 'Corrugated cardboard is visible.',
+    });
+  });
+
+  it('normalizes common object names to supported material categories', () => {
+    expect(
+      parseModelResponse(
+        'MATERIAL: corrugated cardboard\nCONFIDENCE: 0.88\nDESCRIPTION: A shipping box.\nREASONING: Corrugated layers are visible.'
+      )
+    ).toMatchObject({ material: 'cardboard', confidence: 0.88 });
+    expect(
+      parseModelResponse(
+        '{"material":"aluminum can","confidence":0.9,"description":"A metal drink can.","reasoning":"Metal surface and shape are visible."}'
+      )
+    ).toMatchObject({ material: 'metal', confidence: 0.9 });
+    expect(
+      parseModelResponse(
+        '{"material":"food scraps","confidence":0.84,"description":"Vegetable peels.","reasoning":"Food scraps are visible."}'
+      )
+    ).toMatchObject({ material: 'food', confidence: 0.84 });
+  });
+
   it('keeps free-text answers unknown and explains why', () => {
     expect(parseModelResponse('paper.')).toEqual({
       material: 'unknown',

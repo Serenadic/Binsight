@@ -35,6 +35,29 @@ const MATERIALS = new Set<Material>([
   'unknown',
 ]);
 
+const MATERIAL_ALIASES: Record<string, Material> = {
+  plastic_container: 'plastic_bottle',
+  plastic_packaging: 'plastic_bottle',
+  glass_bottle: 'glass',
+  glass_jar: 'glass',
+  cardboard_box: 'cardboard',
+  corrugated_cardboard: 'cardboard',
+  paperboard: 'cardboard',
+  newspaper: 'paper',
+  paper_sheet: 'paper',
+  aluminum_can: 'metal',
+  aluminium_can: 'metal',
+  tin_can: 'metal',
+  metal_foil: 'metal',
+  food_scraps: 'food',
+  organic_waste: 'food',
+  produce: 'food',
+  electronic_device: 'battery',
+  electronics: 'battery',
+  e_waste: 'battery',
+  lithium_battery: 'battery',
+};
+
 export interface ModelWasteResult {
   material: Material;
   confidence: number;
@@ -43,6 +66,31 @@ export interface ModelWasteResult {
 }
 
 const text = (input: unknown) => (typeof input === 'string' ? input.trim().slice(0, 240) : '');
+
+function confidenceValue(input: unknown): number {
+  let value: number;
+  let percent = false;
+  if (typeof input === 'number') {
+    value = input;
+  } else if (typeof input === 'string') {
+    const match = input.trim().match(/^(\d+(?:\.\d+)?)\s*(%)?$/);
+    if (!match) return 0;
+    value = Number(match[1]);
+    percent = Boolean(match[2]);
+  } else {
+    return 0;
+  }
+  if (!Number.isFinite(value) || value < 0 || value > 100) return 0;
+  const normalized = percent || value > 1 ? value / 100 : value;
+  return Math.max(0, Math.min(1, normalized));
+}
+
+function materialValue(input: unknown): Material {
+  if (typeof input !== 'string') return 'unknown';
+  const normalized = input.trim().toLowerCase().replace(/[ -]+/g, '_');
+  if (MATERIALS.has(normalized as Material)) return normalized as Material;
+  return MATERIAL_ALIASES[normalized] ?? 'unknown';
+}
 
 function unstructuredResult(response: string): ModelWasteResult {
   const answer = response.trim().slice(0, 240);
@@ -59,16 +107,16 @@ export function parseModelResponse(response: string): ModelWasteResult {
   const end = response.lastIndexOf('}');
   if (start < 0 || end <= start) {
     const materialLine = response.match(/(?:^|\n|;)\s*(?:material|category)\s*[:=]\s*([a-z_ -]+?)(?=\s*(?:;|\n|$))/im);
-    const confidenceLine = response.match(/(?:^|\n|;)\s*confidence\s*[:=]\s*(0(?:\.\d+)?|1(?:\.0+)?)(?=\s*(?:;|\n|$))/im);
+    const confidenceLine = response.match(
+      /(?:^|\n|;)\s*confidence\s*[:=]\s*(\d+(?:\.\d+)?\s*%?)(?=\s*(?:;|\n|$))/im
+    );
     const descriptionLine = response.match(/(?:^|\n|;)\s*description\s*[:=]\s*(.+?)(?=\s*(?:;|\n|$))/im);
     const reasoningLine = response.match(/(?:^|\n|;)\s*(?:reason|reasoning)\s*[:=]\s*(.+?)(?=\s*(?:;|\n|$))/im);
 
     if (!materialLine) return unstructuredResult(response);
 
-    const normalized = materialLine[1].trim().toLowerCase().replace(/[ -]+/g, '_');
-    const proposedMaterial = MATERIALS.has(normalized as Material) ? (normalized as Material) : 'unknown';
-    const rawConfidence = confidenceLine ? Number(confidenceLine[1]) : 0;
-    const confidence = Math.max(0, Math.min(1, rawConfidence));
+    const proposedMaterial = materialValue(materialLine[1]);
+    const confidence = confidenceValue(confidenceLine?.[1]);
     const acceptedMaterial = proposedMaterial !== 'unknown' && confidence >= 0.65 ? proposedMaterial : 'unknown';
     return {
       material: acceptedMaterial,
@@ -82,16 +130,8 @@ export function parseModelResponse(response: string): ModelWasteResult {
     const parsed: unknown = JSON.parse(response.slice(start, end + 1));
     if (!parsed || typeof parsed !== 'object') throw new Error('Invalid model response');
     const value = parsed as Record<string, unknown>;
-    const proposedMaterial = value.material;
-    const rawConfidence = value.confidence;
-    const confidence =
-      typeof rawConfidence === 'number' && Number.isFinite(rawConfidence)
-        ? Math.max(0, Math.min(1, rawConfidence))
-        : 0;
-    const material =
-      typeof proposedMaterial === 'string' && MATERIALS.has(proposedMaterial as Material)
-        ? (proposedMaterial as Material)
-        : 'unknown';
+    const confidence = confidenceValue(value.confidence);
+    const material = materialValue(value.material);
     const acceptedMaterial = material !== 'unknown' && confidence >= 0.65 ? material : 'unknown';
 
     return {
